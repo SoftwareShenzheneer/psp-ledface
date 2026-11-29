@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>psp-ledface — GATT server interface</title>
+<style>
+  :root {
+    --bg: #0f1115;
+    --panel: #171a21;
+    --panel-2: #1e222b;
+    --border: #2a2f3a;
+    --text: #e6e8ee;
+    --muted: #9aa3b2;
+    --accent: #7dd3fc;
+    --accent-2: #c4b5fd;
+    --code-bg: #12151c;
+    --ok: #4ade80;
+    --warn: #fbbf24;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    line-height: 1.6;
+  }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 2rem 1.5rem 4rem; }
+  h1 { font-size: 1.9rem; margin: 0 0 .25rem; }
+  h1 .sub { display: block; font-size: 1rem; font-weight: 500; color: var(--muted); margin-top: .35rem; }
+  h2 {
+    font-size: 1.35rem; margin: 2.5rem 0 .75rem; padding-bottom: .4rem;
+    border-bottom: 1px solid var(--border);
+  }
+  h3 { font-size: 1.05rem; margin: 1.5rem 0 .5rem; color: var(--accent-2); }
+  p { margin: .75rem 0; }
+  a { color: var(--accent); text-decoration: none; }
+  a:hover { text-decoration: underline; }
+  code {
+    font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace;
+    font-size: .88em;
+    background: var(--code-bg);
+    padding: .1em .35em;
+    border-radius: 4px;
+    border: 1px solid var(--border);
+  }
+  pre {
+    background: var(--code-bg);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    padding: 1rem 1.1rem;
+    overflow-x: auto;
+    line-height: 1.5;
+  }
+  pre code { background: none; border: none; padding: 0; font-size: .84rem; }
+  table {
+    width: 100%;
+    border-collapse: collapse;
+    margin: 1rem 0;
+    font-size: .92rem;
+    background: var(--panel);
+    border: 1px solid var(--border);
+    border-radius: 8px;
+    overflow: hidden;
+  }
+  th, td { padding: .55rem .75rem; text-align: left; vertical-align: top; border-bottom: 1px solid var(--border); }
+  thead th { background: var(--panel-2); font-weight: 600; color: var(--accent); }
+  tbody tr:last-child td { border-bottom: none; }
+  tr:hover td { background: var(--panel-2); }
+  .callout {
+    border-left: 3px solid var(--accent);
+    background: var(--panel);
+    padding: .75rem 1rem;
+    border-radius: 0 6px 6px 0;
+    margin: 1rem 0;
+    color: var(--muted);
+  }
+  .callout strong { color: var(--text); }
+  .warn { border-left-color: var(--warn); }
+  ul, ol { padding-left: 1.4rem; }
+  li { margin: .35rem 0; }
+  .uuid { white-space: nowrap; }
+  .mono { font-family: "SF Mono", ui-monospace, Menlo, Consolas, monospace; }
+  .badge { display: inline-block; font-size: .72rem; padding: .1em .5em; border-radius: 999px; background: var(--panel-2); border: 1px solid var(--border); color: var(--muted); margin-left: .35rem; }
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>Interfacing with the GATT server
+  <span class="sub">psp-ledface — how a companion app discovers, reads, writes, and subscribes to the device</span>
+</h1>
+
+<p>This page describes how to talk to the <code>psp-ledface</code> device over Bluetooth Low
+Energy. The firmware runs a NimBLE <strong>GATT server</strong> (peripheral) that exposes the LED
+settings; your app is the <strong>GATT client</strong> (central) that discovers, reads, writes, and
+subscribes to it.</p>
+
+<div class="callout">
+  <strong>Terminology:</strong> the ESP32 is the <em>server</em>, your companion app is the
+  <em>client</em>. This is the reverse of what &ldquo;connect to a service&rdquo; often suggests.
+</div>
+
+<p>Implementation lives in <code>main/services/gatt/gatt.c</code>. The service is stateless on the
+air — every read returns a snapshot of the live settings, and every write is applied and persisted
+immediately.</p>
+
+<h2>Discovery</h2>
+
+<p>The device advertises <strong>indefinitely</strong> as general-discoverable, connectable
+undirected, with BR/EDR marked unsupported. It re-advertises automatically on a failed connect and
+on every disconnect, so it is always discoverable unless actively connected.</p>
+
+<table>
+  <thead><tr><th>Field</th><th>Value</th></tr></thead>
+  <tbody>
+    <tr><td>Device name</td><td class="mono">psp-ledface</td></tr>
+    <tr><td>Advertising flags</td><td><code>LE General Discoverable</code> + <code>BR/EDR Not Supported</code></td></tr>
+    <tr><td>Connectable</td><td>Yes (undirected)</td></tr>
+    <tr><td>Bonding / encryption</td><td>None — open, no pairing required</td></tr>
+  </tbody>
+</table>
+
+<p>There is no scan-response payload beyond the name and flags, and no service UUID in the
+advertising data. Discover the service after connecting (or by service discovery in your GATT
+tool).</p>
+
+<h2>Service and characteristics</h2>
+
+<p>One 128-bit custom service holds four characteristics. All four have identical properties:
+<strong>read / write / notify</strong> (no indications, no write-without-response, no signed
+writes).</p>
+
+<p>Service UUID: <code class="uuid">9a7c2e10-4b1f-4c6a-9f2e-3d7b8a0e2c00</code></p>
+
+<p>The characteristic UUIDs are 16-bit; most tools display them expanded with the Bluetooth base
+UUID:</p>
+
+<pre><code>0xA001  -&gt;  0000A001-0000-1000-8000-00805F9B34FB
+0xA002  -&gt;  0000A002-0000-1000-8000-00805F9B34FB
+0xA003  -&gt;  0000A003-0000-1000-8000-00805F9B34FB
+0xA004  -&gt;  0000A004-0000-1000-8000-00805F9B34FB</code></pre>
+
+<table>
+  <thead><tr><th>Characteristic</th><th>UUID</th><th>Read / write / notify</th><th>Value encoding</th></tr></thead>
+  <tbody>
+    <tr><td>Power</td><td class="mono">0xA001</td><td>R/W/N</td><td>1 byte — <code>0</code> = off, <code>1</code> = on</td></tr>
+    <tr><td>Color</td><td class="mono">0xA002</td><td>R/W/N</td><td>3 bytes — R, G, B, each <code>0..255</code></td></tr>
+    <tr><td>Brightness</td><td class="mono">0xA003</td><td>R/W/N</td><td>1 byte — <code>0..31</code></td></tr>
+    <tr><td>Effect</td><td class="mono">0xA004</td><td>R/W/N</td><td>1 byte — enum, see below</td></tr>
+  </tbody>
+</table>
+
+<h3>Effect values</h3>
+
+<p><code>0xA004</code> holds a single byte selecting the renderer:</p>
+
+<table>
+  <thead><tr><th>Value</th><th>Effect</th><th>Uses color?</th></tr></thead>
+  <tbody>
+    <tr><td class="mono">0</td><td>Off (clears strip)</td><td>no</td></tr>
+    <tr><td class="mono">1</td><td>Solid</td><td>yes</td></tr>
+    <tr><td class="mono">2</td><td>Rainbow (animated)</td><td>no</td></tr>
+    <tr><td class="mono">3</td><td>Breathing (sine, ~3 s period)</td><td>yes</td></tr>
+    <tr><td class="mono">4</td><td>Pulse (500 ms on / 500 ms off)</td><td>yes</td></tr>
+  </tbody>
+</table>
+
+<p>Any value <code>&gt;= 5</code> is not a valid effect; the firmware silently coerces it to
+<code>1</code> (solid) rather than rejecting the write.</p>
+
+<h3>Encoding gotchas</h3>
+
+<ul>
+  <li><strong>Color order is RGB on the air.</strong> The Color characteristic sends bytes in R, G,
+  B order, matching <code>ledfx_settings_t { r, g, b }</code>. This is independent of the
+  <em>strip wire order</em>, which is BGR for HD107S — the firmware handles that translation
+  internally, so you always use RGB over GATT.</li>
+  <li><strong>Brightness is 0–31, not 0–255.</strong> It maps directly to the APA102/SK9822 5-bit
+  global brightness register. Values above 31 are clamped to 31.</li>
+  <li><strong>Write lengths are strict.</strong> Power, Brightness, and Effect require exactly one
+  byte; Color requires exactly three. A wrong length returns ATT error <code>0x0D</code>
+  (<code>Invalid Attribute Value Length</code>).</li>
+  <li><strong>The service UUID is stored little-endian</strong> in <code>gatt.c</code> (NimBLE
+  convention); the on-the-air UUID is the string shown above.</li>
+</ul>
+
+<h2>Reading</h2>
+
+<p>A read returns the current live settings, taken under the ledfx mutex
+(<code>gatt_access</code> → <code>ledfx_get_settings</code>). There is no caching to worry about:
+every read reflects the latest write.</p>
+
+<p>Expected initial values on first boot:</p>
+
+<table>
+  <thead><tr><th>Characteristic</th><th>First-boot value</th></tr></thead>
+  <tbody>
+    <tr><td>Power</td><td class="mono">01</td></tr>
+    <tr><td>Color</td><td class="mono">FF FF FF</td></tr>
+    <tr><td>Brightness</td><td class="mono">1F</td> (31)</tr>
+    <tr><td>Effect</td><td class="mono">02</td> (rainbow)</tr>
+  </tbody>
+</table>
+
+<p>After any write these change, and they persist across power cycles in NVS.</p>
+
+<h2>Writing</h2>
+
+<p>A write is applied immediately (visible on the strip at the next 20 ms render tick) and
+persisted to NVS. Because all four characteristics carry <code>notify</code>, a successful write
+also pushes an update to any subscribed peer via <code>ble_gatts_chr_updated</code>.</p>
+
+<p>Examples (write with response):</p>
+
+<pre><code>Power on:        write 01        to 0000A001-...
+Set orange:      write FF 80 00  to 0000A002-...
+Dim to 15:       write 0F        to 0000A003-...
+Rainbow:         write 02        to 0000A004-...</code></pre>
+
+<p>Power and Effect are independent:</p>
+
+<ul>
+  <li><code>power = 0</code> and <code>effect = 0</code> both clear the strip, but are stored
+  separately and restored independently.</li>
+  <li>Set <code>effect = 0</code> (off) rather than powering off if you want to keep the master
+  power state unchanged while blanking the strip.</li>
+</ul>
+
+<h2>Notifications</h2>
+
+<p>Each characteristic exposes the standard CCCD (Client Characteristic Configuration Descriptor,
+<code>0x2902</code>). To be notified of changes:</p>
+
+<ol>
+  <li>Connect.</li>
+  <li>Enable notifications on the characteristic(s) you care about by writing <code>01 00</code>
+  (notifications enabled) to its <code>0x2902</code> descriptor.</li>
+  <li>The device then sends a notification on every write to that characteristic.</li>
+</ol>
+
+<p>The notification payload is byte-for-byte identical to the read value. Use <code>01 00</code> —
+the server does not implement indications, so writing <code>02 00</code> (indications enabled) will
+not deliver anything.</p>
+
+<p>You only need to subscribe if you want <em>other</em> writers' changes to propagate to you (e.g.
+a second app, or a future physical control). If your app is the only writer, read-after-write is
+sufficient.</p>
+
+<h2>Worked example: nRF Connect</h2>
+
+<ol>
+  <li>Scan → find <code>psp-ledface</code>.</li>
+  <li>Connect → tap <strong>Unknown Service</strong> → expand
+  <code class="uuid">9a7c2e10-4b1f-4c6a-9f2e-3d7b8a0e2c00</code>.</li>
+  <li>Tap <strong>Unknown Characteristic</strong> <code>A001</code> (up-arrow = read, down-arrow =
+  write).</li>
+  <li>Write <code>01</code> to <code>A001</code> to power on; write <code>FF0000</code> (text mode
+  off) to <code>A002</code> for red.</li>
+  <li>Tap the <strong>notify</strong> button on any characteristic to subscribe to updates.</li>
+</ol>
+
+<h2>Worked example: Python (bleak)</h2>
+
+<pre><code>import asyncio
+from bleak import BleakScanner, BleakClient
+
+SERVICE = "9a7c2e10-4b1f-4c6a-9f2e-3d7b8a0e2c00"
+POWER       = "0000a001-0000-1000-8000-00805f9b34fb"
+COLOR       = "0000a002-0000-1000-8000-00805f9b34fb"
+BRIGHTNESS  = "0000a003-0000-1000-8000-00805f9b34fb"
+EFFECT      = "0000a004-0000-1000-8000-00805f9b34fb"
+
+def on_notify(sender, data):
+    print(f"notify {sender}: {data.hex(' ')}")
+
+async def main():
+    device = await BleakScanner.find_device_by_name("psp-ledface", timeout=10)
+    if device is None:
+        print("psp-ledface not found")
+        return
+
+    async with BleakClient(device) as client:
+        # Read current state
+        power = (await client.read_gatt_char(POWER))[0]
+        r, g, b = await client.read_gatt_char(COLOR)
+        bright = (await client.read_gatt_char(BRIGHTNESS))[0]
+        effect = (await client.read_gatt_char(EFFECT))[0]
+        print(f"power={power} color=#{r:02x}{g:02x}{b:02x} "
+              f"brightness={bright} effect={effect}")
+
+        # Write: power on, teal, brightness 20, breathing
+        await client.write_gatt_char(POWER, bytes([1]), response=True)
+        await client.write_gatt_char(COLOR, bytes([0, 255, 255]), response=True)
+        await client.write_gatt_char(BRIGHTNESS, bytes([20]), response=True)
+        await client.write_gatt_char(EFFECT, bytes([3]), response=True)
+
+        # Subscribe to changes (e.g. from another app)
+        await client.start_notify(COLOR, on_notify)
+        await asyncio.sleep(60)  # observe notifications
+        await client.stop_notify(COLOR)
+
+asyncio.run(main())</code></pre>
+
+<h2>Notes for other clients</h2>
+
+<ul>
+  <li><strong>Default MTU is 23</strong> (the firmware does not negotiate a larger one). All
+  payloads here are ≤ 3 bytes, so this is irrelevant in practice, but don't assume large writes will
+  fit.</li>
+  <li><strong>No security:</strong> there is no bonding, pairing, or encryption. Anyone in range can
+  read and write. Keep this in mind for public deployments.</li>
+  <li><strong>Address type</strong> is auto-inferred (<code>ble_hs_id_infer_auto</code>); use
+  whatever address the scan reports and don't assume it's a public address.</li>
+</ul>
+
+</div>
+</body>
+</html>

@@ -1,0 +1,20 @@
+# ESP-IDF build output
+build/
+
+# Generated configuration (sdkconfig.defaults is the committed source of truth)
+sdkconfig
+sdkconfig.old
+
+# Managed components (downloaded by the IDF component manager)
+managed_components/
+dependencies.lock
+
+# Python
+__pycache__/
+*.pyc
+
+# Editor/OS noise
+.vscode/
+.idea/
+*.swp
+.DS_Store
