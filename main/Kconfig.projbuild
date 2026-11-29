@@ -1,0 +1,58 @@
+menu "APA102 / '107' LED strip"
+
+    config APA102_NUM_LEDS
+        int "Number of LEDs in the strip"
+        range 1 256
+        default 8
+        help
+            Number of daisy-chained APA102 / SK9822 / "107" LEDs. The driver
+            keeps a 4-byte frame per LED, so 256 LEDs is a safe single-SPI-
+            transaction cap.
+
+    config APA102_CLK_GPIO
+        int "Clock (CI) GPIO"
+        range 0 48
+        default 7
+        help
+            GPIO wired to the strip's clock input. Default 7 = D8 on the XIAO
+            ESP32S3 (the pad labelled SCK).
+
+    config APA102_DATA_GPIO
+        int "Data (DI) GPIO"
+        range 0 48
+        default 9
+        help
+            GPIO wired to the strip's data input. Default 9 = D10 on the XIAO
+            ESP32S3 (the pad labelled MOSI).
+
+    config APA102_CLOCK_SPEED_HZ
+        int "SPI clock speed (Hz)"
+        range 100000 26000000
+        default 2000000
+        help
+            SPI clock. 1-2 MHz is safe for most strips and lengths. Long strips
+            may need a lower clock; drop it if you see flickering.
+
+    choice
+        prompt "Wire color order"
+        default APA102_COLOR_ORDER_BGR
+        help
+            APA102 / SK9822 shift out blue-first (BGR) on the wire. If your
+            strip lights up but red and blue look swapped, flip this to RGB.
+
+        config APA102_COLOR_ORDER_BGR
+            bool "BGR (APA102 / SK9822 standard)"
+
+        config APA102_COLOR_ORDER_RGB
+            bool "RGB (some '107' clones)"
+    endchoice
+
+    config APA102_GLOBAL_BRIGHTNESS
+        int "Global brightness (0-31)"
+        range 0 31
+        default 31
+        help
+            5-bit global brightness written into every LED's header byte.
+            31 = full brightness, 0 = off.
+
+endmenu
