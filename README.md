@@ -25,8 +25,8 @@ and effects. Settings persist in NVS across power cycles.
 
 | Strip pin | XIAO pad | GPIO | Config option |
 |---|---|---|---|
-| `CI` (clock) | `D8` | GPIO7 | `APA102_CLK_GPIO` |
-| `DI` (data) | `D10` | GPIO9 | `APA102_DATA_GPIO` |
+| `CI` (clock) | `D7` | GPIO44 | `APA102_CLK_GPIO` |
+| `DI` (data) | `D9` | GPIO8 | `APA102_DATA_GPIO` |
 | `VCC` | 5 V (separate) | — | — |
 | `GND` | `GND` | — | — |
 
