@@ -12,18 +12,18 @@ menu "APA102 / '107' LED strip"
     config APA102_CLK_GPIO
         int "Clock (CI) GPIO"
         range 0 48
-        default 7
+        default 44
         help
-            GPIO wired to the strip's clock input. Default 7 = D8 on the XIAO
-            ESP32S3 (the pad labelled SCK).
+            GPIO wired to the strip's clock input. Default 44 = D7 on the XIAO
+            ESP32S3 (the pad labelled RX).
 
     config APA102_DATA_GPIO
         int "Data (DI) GPIO"
         range 0 48
-        default 9
+        default 8
         help
-            GPIO wired to the strip's data input. Default 9 = D10 on the XIAO
-            ESP32S3 (the pad labelled MOSI).
+            GPIO wired to the strip's data input. Default 8 = D9 on the XIAO
+            ESP32S3 (the pad labelled MISO).
 
     config APA102_CLOCK_SPEED_HZ
         int "SPI clock speed (Hz)"
